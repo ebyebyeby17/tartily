@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Midnight Navy: layar pembuka native menyambung ke splash web tanpa kilatan putih -->
+    <color name="splash">#1E293B</color>
+    <color name="ic_launcher_bg">#1E293B</color>
+</resources>
