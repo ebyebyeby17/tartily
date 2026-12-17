@@ -1139,41 +1139,47 @@
   function qariName() { var q = QARI.filter(function (x) { return x[0] === st.qari; })[0]; return q ? q[1] : st.qari; }
 
   /* ---------- layar: persiapan setor ---------- */
+  /* Ketuk setor langsung membuka layar setoran (tanpa layar pilih ayat). Rentang awal: ayat pertama yang belum lancar,
+     paling banyak 5 ayat, atau ?dari=N. Rentang bisa diubah dari kartu target di layar setoran. */
   function setorSetup(n, q) {
     loadingView('Menyiapkan setoran…');
     getSurah(n).then(function (s) {
-      var first = 1, dari = +((q || '').match(/dari=(\d+)/) || [])[1];
+      var first = 1, dari = +((q || '').match(/dari=(\d+)/) || [])[1], L = st.last;
       for (var a = 1; a <= s.count; a++) { var r = rec(n, a); if (!r || r.st !== 'lancar') { first = a; break; } if (a === s.count) first = 1; }
-      if (dari >= 1 && dari <= s.count) first = dari;
       var to = Math.min(s.count, first + 4);
-      var opts = function (sel) { var o = ''; for (var i = 1; i <= s.count; i++) o += '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>Ayat ' + i + '</option>'; return o; };
-      view('<div class="screen full focus">' + topbar('Setor ' + esc(s.latin), esc(s.arti) + ' · ' + s.count + ' ayat', '#/mushaf/' + n) +
-        '<div class="pad" style="display:flex;flex-direction:column;gap:14px;margin-top:8px">' +
-        '<div class="row" style="gap:10px"><div style="flex:1"><label class="lbl" for="fr">Dari</label><select id="fr">' + opts(first) + '</select></div><div style="flex:1"><label class="lbl" for="to">Sampai</label><select id="to">' + opts(to) + '</select></div></div>' +
-        '<div class="card setguide"><b>Cara setor</b><ol><li>Ketuk tombol mikrofon, lalu baca ayat dengan tartil.</li><li>Kata yang sudah terbaca berubah hijau. Kata yang berbeda atau terlewat ditandai merah.</li><li>Setelah ayat terakhir, ketuk Selesai untuk melihat hasilnya.</li></ol></div>' +
-        (S.available() ? '' : '<div class="card" role="alert" style="background:var(--roseT);border-color:var(--line);font-size:14px;line-height:1.5"><b>Pengenal suara tidak tersedia di sini.</b> Kamu tetap bisa setor dengan mode tanpa suara: baca sendiri, lalu tandai lancar atau belum. Untuk cek suara, pakai aplikasi Tartily (APK) atau Chrome di Android.</div>') +
-        '</div><div style="flex:1"></div>' +
-        '<div class="dock"><button class="btn ink block" data-act="go">' + ic('mic', 20) + '<span id="golbl">Setor ayat ' + first + '–' + to + '</span></button></div></div>');
-      var upd = function () { var f = +document.getElementById('fr').value, t = +document.getElementById('to').value; document.getElementById('golbl').textContent = 'Setor ayat ' + Math.min(f, t) + (f !== t ? '–' + Math.max(f, t) : ''); };
-      document.getElementById('fr').addEventListener('change', upd); document.getElementById('to').addEventListener('change', upd);
-      document.querySelector('[data-act="go"]').addEventListener('click', function () {
-        var f = +document.getElementById('fr').value, t = +document.getElementById('to').value;
-        if (t < f) { var x = f; f = t; t = x; }
-        var list = []; for (var i = f; i <= t; i++) list.push(i);
-        st.last = { s: n, name: s.name, latin: s.latin, from: f, to: t }; save();
-        startSession(s, list);
-      });
-    }).catch(function () { errorView('Surah gagal dimuat.'); });
+      if (L && L.s === n && !dari && rec(n, L.from) && rec(n, L.from).st !== 'lancar') { first = L.from; to = L.to; }
+      if (dari >= 1 && dari <= s.count) { first = dari; to = Math.min(s.count, dari + 4); }
+      setorRange(s, first, to, true);
+    }).catch(function () { errorView('Surah gagal dimuat. Coba buka lagi dari daftar surah.'); });
+  }
+  function setorRange(s, f, t, replace) {
+    if (t < f) { var x = f; f = t; t = x; }
+    var list = []; for (var i = f; i <= t; i++) list.push(i);
+    st.last = { s: s.n, name: s.name, latin: s.latin, from: f, to: t }; save();
+    startSession(s, list, replace);
+  }
+  function rangeSheet() {
+    if (!sess) return;
+    var s = sess.s, f = sess.items[0].a, t = sess.list[sess.list.length - 1];
+    var opts = function (sel) { var o = ''; for (var i = 1; i <= s.count; i++) o += '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>Ayat ' + i + '</option>'; return o; };
+    openSheet('<h2 style="font-size:19px;margin:0 0 4px">Ubah ayat target</h2><p class="muted" style="margin:0 0 14px;font-size:14px">Surah ' + esc(s.latin) + ', ' + s.count + ' ayat.' + (sess.idx || heardText(curItem()) ? ' Bacaan yang sudah terdengar akan diulang dari awal.' : '') + '</p>' +
+      '<div class="row" style="gap:10px"><div style="flex:1"><label class="lbl" for="fr">Dari</label><select id="fr">' + opts(f) + '</select></div><div style="flex:1"><label class="lbl" for="to">Sampai</label><select id="to">' + opts(t) + '</select></div></div>' +
+      '<button class="btn ink block" data-act="rapply" style="margin-top:16px">Pakai ayat ini</button>');
+    document.querySelector('[data-act="rapply"]').addEventListener('click', function () {
+      var nf = +document.getElementById('fr').value, nt = +document.getElementById('to').value; closeSheet();
+      if (sess.listening) pauseListen();
+      setorRange(s, nf, nt, true);
+    });
   }
 
   /* ---------- layar: setor ---------- */
   var sess = null;
-  function startSession(s, list) {
+  function startSession(s, list, replace) {
     sess = {
       s: s, list: list, idx: 0, listening: false, peek: false,
       items: list.map(function (a) { return { a: a, words: M.splitAyah(s.ayat[a - 1]), final: '', partial: '', help: {}, res: null }; })
     };
-    location.hash = '#/latih';
+    if (replace) { if (location.hash === '#/latih') setorScreen(); else location.replace('#/latih'); } else location.hash = '#/latih';
   }
   /* Layar setor: semua ayat target tampil penuh. Kata berubah hijau setelah terbaca,
      merah bila berbeda atau terlewat. Status di pita navy menunjukkan apakah mikrofon sedang mendengar. */
@@ -1184,17 +1190,20 @@
     var hasVoice = S.available();
     sess.recMs = sess.recMs || 0; sess.recAt = 0;
     view('<div class="screen full focus sv">' +
-      '<header class="topbar"><a class="iconbtn" href="#/hafalan" aria-label="Tutup setoran">' + ic('close', 22) + '</a><div style="flex:1;min-width:0;text-align:center"><h1>Setoran suara</h1><div class="muted" style="font-size:13px">Surah ' + esc(sess.s.latin) + ' (' + rangeLbl() + ')</div></div><span style="width:44px"></span></header>' +
+      '<header class="topbar"><button class="iconbtn" data-act="back" aria-label="Kembali">' + ic('back', 22) + '</button><div style="flex:1;min-width:0;text-align:center"><h1>Setoran suara</h1><div class="muted" style="font-size:13px">Surah ' + esc(sess.s.latin) + ' (' + rangeLbl() + ')</div></div><button class="iconbtn" data-act="listen" aria-label="Dengar contoh bacaan ayat ini">' + ic('vol', 20) + '</button></header>' +
+      '<div class="pad"><div class="svtgt"><span style="flex:1;min-width:0"><b>Surah ' + esc(sess.s.latin) + ' (' + rangeLbl() + ')</b><span>Target: ' + rangeLbl() + ' · Baca langsung, dicek kata demi kata</span></span><button class="btn line sm" data-act="range">Ubah</button></div></div>' +
+      (hasVoice ? '' : '<div class="pad"><p class="empty1" role="alert" style="margin-top:10px">Pengenal suara tidak tersedia di sini. Baca sendiri, lalu tandai lancar atau belum. Untuk cek suara, pakai aplikasi Tartily di Android.</p></div>') +
       '<div class="pad"><div class="svbar" id="svbar" aria-live="polite"><span class="svdot" aria-hidden="true"></span><span style="flex:1;min-width:0"><b id="svst">Siap mendengarkan</b><span id="svsub"></span></span><span class="svtime" id="rtime" aria-label="Lama mendengarkan">' + fmtRec(sess.recMs) + '</span></div></div>' +
       '<section class="pad svayat" id="words" aria-live="off"></section>' +
       '<p id="heardLine" class="pad svheard" aria-live="polite"></p>' +
+      (hasVoice ? '<p class="pad svnote">Pengenal suara Google mencocokkan bacaanmu kata demi kata. Tajwid dan makhraj tidak dinilai.</p>' : '') +
       '<section class="dock svdock">' + (hasVoice
         ? '<div class="vbox"><canvas id="vcv" aria-hidden="true"></canvas></div>' +
           '<div class="mic" id="mic"><button data-act="mic" aria-label="Mulai mendengarkan" id="micB">' + ic('mic', 32) + '</button></div>' +
           '<span class="svml" id="micL">Ketuk untuk mulai</span>' +
           '<button class="btn ink block" data-act="finish" id="finB">' + ic('check', 18) + 'Selesai &amp; lihat hasil</button>' +
-          '<div class="svrow"><button class="btn line" data-act="retry">' + ic('redo', 17) + 'Ulangi ayat</button><button class="btn line" data-act="listen">' + ic('ear', 17) + 'Dengar contoh</button></div>' +
-          '<p class="svnote">Pengenal suara Google mencocokkan bacaanmu kata demi kata. Tajwid dan makhraj tidak dinilai.</p>'
+          '<div class="svrow"><button class="btn line" data-act="retry">' + ic('redo', 17) + 'Ulangi ayat</button><button class="btn line" data-act="cancel">' + ic('close', 17) + 'Batal</button></div>' +
+          ''
         : '<div style="font-size:14px;font-weight:600;color:var(--ink2);text-align:center">Mode tanpa suara: baca sendiri, lalu tandai.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%"><button class="btn line" data-act="selfNo">Belum lancar</button><button class="btn ink" data-act="selfOk">Lancar</button></div>') +
       '</section></div>');
     sess.lastHeard = Date.now(); sess.skip = 0; sess.prevStat = null;
@@ -1306,6 +1315,8 @@
     var k = b.dataset.act, it = curItem();
     if (k === 'mic') { if (sess.listening) pauseListen(); else startListen(); }
     else if (k === 'finish') finishAll();
+    else if (k === 'range') rangeSheet();
+    else if (k === 'back' || k === 'cancel') { if (sess.listening) pauseListen(); if (history.length > 1) history.back(); else location.hash = '#/hafalan'; }
     else if (k === 'help') {
       var r = liveAlign(it), i = r.status.findIndex(function (s) { return s === 'belum' || s === undefined || s === 'terlewat'; });
       if (i >= 0) { it.help[i] = true; drawSetor(); }
@@ -1443,7 +1454,7 @@
   /* ---------- pembaruan aplikasi dari rilis GitHub ---------- */
   var UPD = { rel: null, perm: null };
   function appInfo() { try { return JSON.parse(window.FaMaNative.appInfo()); } catch (e) { return null; } }
-  function updVer() { var a = window.FaMaNative && window.FaMaNative.appInfo ? appInfo() : null; return a && a.name ? 'Terpasang versi ' + a.name + ' (FaMa ' + APPV + ')' : 'FaMa ' + APPV; }
+  function updVer() { var a = window.FaMaNative && window.FaMaNative.appInfo ? appInfo() : null; return a && a.name ? 'Terpasang versi ' + a.name + ' (Tartily ' + APPV + ')' : 'Tartily ' + APPV; }
   function updUI(msg, btn, kind) {
     var m = document.getElementById('updm'), b = document.getElementById('updbtn'); if (!m) return;
     m.hidden = !msg; m.textContent = msg || ''; m.className = 'updmsg' + (kind ? ' ' + kind : '');
@@ -1546,7 +1557,7 @@
       var nt = e.target.closest('[data-act="ntog"]');
       if (nt) { notifOpen = !notifOpen; var card = document.getElementById('notifc'); card.classList.toggle('open', notifOpen); nt.setAttribute('aria-expanded', notifOpen); document.getElementById('nbody').hidden = !notifOpen; return; }
       if (e.target.closest('[data-act="atest"]')) { try { window.FaMaNative.testAdzan(); } catch (er) { /* abaikan */ } toast('Adzan akan berbunyi 10 detik lagi. Coba kunci lalu buka layar.'); return; }
-      if (e.target.closest('[data-act="ntest"]')) { try { window.FaMaNative.testNotif('Contoh pengingat Tartily', NMSG.mulk[0]); } catch (er) { /* abaikan */ } toast('Notifikasi contoh dikirim'); return; }
+      if (e.target.closest('[data-act="ntest"]')) { try { window.FaMaNative.testNotif('Contoh notifikasi Tartily', 'Begini tampilan pengingat ibadah dari Tartily.'); } catch (er) { /* abaikan */ } toast('Notifikasi contoh dikirim'); return; }
       var gs = e.target.closest('[data-gset]');
       if (gs) { var gk = gs.dataset.gset; st[gk] = st[gk] === false; save(); gs.setAttribute('aria-checked', st[gk]); if (gk === 'gsound' && st[gk]) FX.play('ok'); if (gk === 'ghaptic' && st[gk]) FX.buzz('30'); return; }
       var pv = e.target.closest('[data-pv]'); if (pv) previewSound(pv.dataset.pv);
@@ -1668,14 +1679,17 @@
     if (st.notif.siap === undefined) st.notif.siap = true;
     return st.notif;
   }
+  /* Kalimat notifikasi: singkat, menyebut apa yang terjadi dan apa yang bisa dilakukan. Satu kalimat dipilih per hari supaya tidak monoton.
+     Keutamaan yang disebut hanya yang bersumber dari hadits yang dikenal luas (Al-Kahfi hari Jumat, Al-Mulk sebelum tidur, waktu mustajab Jumat). */
   var NMSG = {
-    siap: ['5 menit lagi {n}. Yuk ambil wudhu dan siapkan tempat sholat.', 'Sebentar lagi {n}. Matikan dulu gimnya, yuk bersiap menghadap Allah.', 'Menjelang {n}. Rapikan pakaian, gelar sajadah, dan tenangkan hati.', '{n} sebentar lagi masuk. Wudhu dulu, yuk, biar sholatnya tepat waktu.'],
-    pagi: ['Selamat pagi! Dzikir pagi adalah pelindung kecil untuk harimu. Yuk dibaca bersama Fa.', 'Sebelum sibuk, sapa Allah dulu, yuk. Dzikir pagi sudah menunggumu.', 'Hati yang tenang dimulai dari dzikir pagi. Luangkan sepuluh menit saja, ya.', 'Pagi yang baik adalah pagi yang dibuka dengan mengingat Allah. Yuk dzikir pagi.'],
-    petang: ['Sore yang lelah jadi ringan dengan dzikir petang. Yuk dibaca bersama Ma.', 'Matahari mulai turun. Waktunya dzikir petang supaya malammu terjaga.', 'Sebentar saja, yuk dzikir petang. Allah dekat dengan hamba yang mengingat-Nya.', 'Tutup harimu dengan indah. Dzikir petang menunggumu.'],
-    kahfi: ['Malam Jumat sudah tiba. Yuk mulai Surah Al-Kahfi, cahaya yang menerangimu sampai Jumat berikutnya.', 'Malam yang istimewa. Buka mushaf, yuk mulai Surah Al-Kahfi bersama keluarga.'],
-    kahfi2: ['Jumat berkah! Sudah selesai Al-Kahfi? Lanjutkan bacaannya selepas Subuh ini, ya.', 'Hari Jumat, hari terbaik dalam sepekan. Yuk tuntaskan Surah Al-Kahfi pagi ini.'],
-    jumat: ['Ada satu waktu di hari Jumat ketika doa dikabulkan, di akhir waktu setelah Ashar. Yuk angkat tangan dan berdoa.', 'Waktu mustajab sedang berjalan. Sebut semua harapanmu, doakan juga ayah, ibu, dan guru.'],
-    mulk: ['Sebelum tidur, yuk baca Surah Al-Mulk, surah yang menjadi pelindung bagi yang rajin membacanya. Selamat beristirahat.', 'Malam sudah larut. Tutup harimu dengan Surah Al-Mulk, lalu tidur dengan tenang.', 'Tiga puluh ayat penenang sebelum tidur. Yuk baca Al-Mulk bersama Fa dan Ma.']
+    siap: ['{n} masuk 5 menit lagi. Waktunya berwudhu.', 'Lima menit lagi {n}. Siapkan wudhu dan tempat sholat.', '{n} sebentar lagi. Jeda dulu aktivitasmu dan bersiap sholat.'],
+    adzan: ['Sudah masuk waktu {n} untuk wilayah {l}.', 'Waktu {n} telah tiba di {l}.'],
+    pagi: ['Waktu dzikir pagi sudah tiba, bisa dibaca sampai sebelum Dzuhur.', 'Awali hari dengan dzikir pagi. Bacaan dan penghitungnya sudah siap.', 'Dzikir pagi hari ini menunggumu. Ketuk untuk membuka bacaannya.'],
+    petang: ['Waktu dzikir petang sudah tiba, bisa dibaca sampai sebelum Isya.', 'Tutup sore dengan dzikir petang. Bacaan dan penghitungnya sudah siap.', 'Dzikir petang hari ini menunggumu. Ketuk untuk membuka bacaannya.'],
+    kahfi: ['Malam Jumat sudah masuk. Surah Al-Kahfi disunnahkan dibaca malam ini sampai Jumat sore.', 'Malam Jumat. Kamu bisa mulai membaca Surah Al-Kahfi, 110 ayat.'],
+    kahfi2: ['Hari Jumat. Selesaikan bacaan Surah Al-Kahfi sebelum Maghrib nanti.', 'Masih ada waktu membaca Surah Al-Kahfi sampai Maghrib hari ini.'],
+    jumat: ['Akhir hari Jumat menjelang Maghrib termasuk waktu yang dianjurkan untuk berdoa.', 'Satu jam terakhir hari Jumat. Sempatkan berdoa untuk dirimu dan keluargamu.'],
+    mulk: ['Rasulullah tidak tidur sebelum membaca Surah Al-Mulk. Tutup harimu dengan 30 ayatnya.', 'Waktunya bersiap tidur. Surah Al-Mulk sudah terbuka di mushaf.', 'Sebelum tidur, baca Surah Al-Mulk. 30 ayat untuk menutup hari.']
   };
   var notifOpen = false;
   function notifCard() {
@@ -1737,7 +1751,7 @@
       tt.forEach(function (t) {
         by[t.key] = t;
         if (t.adzan && NOTIF().siap) add({ t: t.at.getTime() - 5 * 60000, kind: 'siap', title: '5 menit lagi ' + t.name, text: NMSG.siap[(Math.floor(d.getTime() / 864e5) + t.at.getHours()) % NMSG.siap.length].replace('{n}', t.name), route: '#/' });
-        if (t.adzan && st.adzan[t.key]) add({ t: t.at.getTime(), kind: 'adzan', sound: t.key === 'fajr' ? 'fama_subuh' : 'fama', title: 'Waktunya sholat ' + t.name, text: 'Allahu Akbar. Yuk ambil wudhu dan sholat tepat waktu.', route: '#/' });
+        if (t.adzan && st.adzan[t.key]) add({ t: t.at.getTime(), kind: 'adzan', sound: t.key === 'fajr' ? 'fama_subuh' : 'fama', title: 'Waktu sholat ' + t.name, text: NMSG.adzan[Math.floor(d.getTime() / 864e5) % NMSG.adzan.length].replace('{n}', t.name).replace('{l}', st.loc.name), route: '#/' });
       });
       var nf = NOTIF(), dn = Math.floor(d.getTime() / 864e5), msg = function (k) { var a = NMSG[k]; return a[dn % a.length]; };
       var at = function (h, m) { var x = new Date(d); x.setHours(h, m, 0, 0); return x.getTime(); };
@@ -1804,7 +1818,7 @@
     var w = timeWindows(), out = '';
     if (false && w.pagi && !dzDay().pagiOk) out += '<a class="card rise d3 row" href="#/dzikir/pagi" style="margin:10px 20px 0;color:var(--ink)">' + ic('sun', 22, 'var(--gold-ink)') + '<span style="flex:1"><b>Dzikir pagi</b><br><span class="muted" style="font-size:12px">Belum dibaca hari ini</span></span>' + ic('back', 18, 'var(--gold-ink)') + '</a>';
     if (false && w.petang && !dzDay().petangOk) out += '<a class="card rise d3 row" href="#/dzikir/petang" style="margin:10px 20px 0;color:var(--ink);background:var(--tint)">' + ic('moon', 22, 'var(--ink)') + '<span style="flex:1"><b>Dzikir petang</b><br><span class="muted" style="font-size:12px">Belum dibaca hari ini</span></span></a>';
-    if (w.kahfi) out += '<a class="card rise d3 row" href="#/mushaf/18" style="margin:10px 20px 0;color:var(--ink);background:var(--sageT);border-color:var(--line)">' + ic('book', 22, 'var(--ink)') + '<span style="flex:1"><b>Malam dan hari Jumat</b><br><span class="muted" style="font-size:12px">Yuk baca Surah Al-Kahfi</span></span></a>';
+    if (w.kahfi) out += '<a class="card rise d3 row" href="#/mushaf/18" style="margin:10px 20px 0;color:var(--ink);">' + ic('book', 22, 'var(--ink)') + '<span style="flex:1"><b>Malam dan hari Jumat</b><br><span class="muted" style="font-size:12px">Baca Surah Al-Kahfi</span></span></a>';
     return out;
   }
   /* audio dzikir: diunduh sekali dari CDN, lalu disimpan agar bisa diputar tanpa internet */
@@ -2912,7 +2926,7 @@
         }
         function arm() { clearTimeout(silence); silence = setTimeout(function () { if (listening && !done) judge(); }, 6500); }
         function startMic() {
-          stopAudio(); listening = true; $mic.classList.add('on'); $mic.setAttribute('aria-label', 'Berhenti'); $hd.textContent = 'Ma mendengarkan…'; FX.play('pop'); arm();
+          stopAudio(); listening = true; $mic.classList.add('on'); $mic.setAttribute('aria-label', 'Berhenti'); $hd.textContent = 'Mendengarkan…'; FX.play('pop'); arm();
           S.start({
             partial: function (alts) { if (done) return; heard.part = bestAlt(alts, heard.fin); arm(); paint(); },
             final: function (alts) { if (done) return; heard.fin = (heard.fin + ' ' + bestAlt(alts, heard.fin)).trim(); heard.part = ''; arm(); paint(); },
