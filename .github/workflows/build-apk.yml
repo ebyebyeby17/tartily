@@ -1,0 +1,151 @@
+name: Rakit APK Tartily
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v5
+
+      - name: Siapkan Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Siapkan Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Siapkan Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Ambil kunci tanda tangan cadangan
+        uses: actions/cache@v4
+        with:
+          path: ~/tartily-cache
+          key: tartily-keystore-v1
+
+      - name: Siapkan kunci tanda tangan
+        env:
+          TARTILY_KEYSTORE: ${{ secrets.TARTILY_KEYSTORE }}
+        run: |
+          if [ -n "$TARTILY_KEYSTORE" ]; then
+            echo "$TARTILY_KEYSTORE" | base64 -d > "$RUNNER_TEMP/tartily.p12"
+            echo "TARTILY_KEYSTORE_PATH=$RUNNER_TEMP/tartily.p12" >> "$GITHUB_ENV"
+            echo "KEY_KIND=tetap" >> "$GITHUB_ENV"; KEY_KIND=tetap
+          else
+            mkdir -p ~/tartily-cache
+            if [ ! -f ~/tartily-cache/tartily.p12 ]; then
+              keytool -genkeypair -storetype PKCS12 -keystore ~/tartily-cache/tartily.p12 -alias tartily -keyalg RSA -keysize 2048 -validity 36500 -storepass tartilyapp -keypass tartilyapp -dname "CN=Tartily, O=FaMa Universe, C=ID"
+            fi
+            echo "TARTILY_KEYSTORE_PATH=$HOME/tartily-cache/tartily.p12" >> "$GITHUB_ENV"
+            echo "KEY_KIND=sementara" >> "$GITHUB_ENV"; KEY_KIND=sementara
+          fi
+          FP=$(keytool -list -v -keystore "$(grep TARTILY_KEYSTORE_PATH "$GITHUB_ENV" | tail -1 | cut -d= -f2)" -storepass tartilyapp 2>/dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256: //')
+          echo "::notice::Kunci ${KEY_KIND:-?} SHA256 ${FP}"
+
+      - name: Ambil waktu bait Tuhfatul Athfal
+        continue-on-error: true
+        run: python3 tools/tuhfa_timing.py
+
+      - name: Ambil waktu ayat qari satu-file (mp3quran)
+        continue-on-error: true
+        run: python3 tools/mp3q_timing.py
+
+      - name: Ambil tajwid resmi dan Latin dari Quran.com
+        continue-on-error: true
+        run: python3 tools/qurancom.py
+
+      - name: Susun daftar Kata Al-Qur'an
+        continue-on-error: true
+        run: python3 tools/kosakata.py
+
+      - name: Siapkan versi web untuk iPad (GitHub Pages)
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+
+      - name: Salin aplikasi web ke dalam APK
+        run: |
+          rm -rf android/app/src/main/assets/www
+          mkdir -p android/app/src/main/assets
+          cp -r www android/app/src/main/assets/www
+
+      - name: Rakit APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon 2>&1 | tee build.log
+
+      - name: Tampilkan error build
+        if: failure()
+        working-directory: android
+        run: |
+          grep -E "error:|e: |What went wrong|Could not|FAILED|Exception" build.log | head -25 | while IFS= read -r line; do echo "::error::${line}"; done
+
+      - name: Beri nama file
+        if: github.event_name != 'schedule'
+        run: cp android/app/build/outputs/apk/release/app-release.apk "Tartily-v1.0.${{ github.run_number }}.apk"
+
+      - name: Simpan APK
+        if: github.event_name != 'schedule'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tartily-v1.0.${{ github.run_number }}
+          path: Tartily-v1.0.${{ github.run_number }}.apk
+
+      - name: Terbitkan di halaman Releases
+        if: github.event_name != 'schedule'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Tartily v1.0.${{ github.run_number }}
+          make_latest: ${{ env.KEY_KIND == 'tetap' }}
+          prerelease: ${{ env.KEY_KIND != 'tetap' }}
+          body: |
+            Cara pasang di HP Android:
+            1. Ketuk file Tartily-v1.0.${{ github.run_number }}.apk di bawah untuk mengunduh.
+            2. Buka file yang sudah diunduh, lalu ketuk Instal.
+            3. Jika muncul peringatan sumber tidak dikenal, izinkan browser Anda menginstal aplikasi.
+          files: Tartily-v1.0.${{ github.run_number }}.apk
+
+  web:
+    name: Terbitkan versi web (iPad)
+    needs: build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Periksa GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Terbitkan
+        id: deploy
+        uses: actions/deploy-pages@v4
