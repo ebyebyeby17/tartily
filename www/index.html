@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id" style="background:#1E293B">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E293B">
+<title>Tartily</title>
+<meta name="description" content="Setor hafalan Al-Qur'an dengan suara, dicek kata demi kata.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tartily">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" href="fonts/PlusJakartaSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<style>
+/* Layar pembuka Tartily.
+   0,0–0,4 s  latar Midnight Navy sejak bingkai pertama, ornamen sudut muncul ke 12%
+   0,3–1,2 s  cincin emas lalu mushaf (+0,15 s) muncul dan membesar sedikit
+   1,0–1,8 s  tulisan Tartily naik 8px, titik huruf i berdenyut sekali saat mendarat
+   1,4 s ...  selama memuat, titik i bernapas setiap 1,2 s (tanpa lingkaran berputar)
+   keluar     titik kembali ke ukuran 1, seluruh layar memudar dan membesar ke 1,02 */
+#splash{--e:cubic-bezier(.22,1,.36,1);position:fixed;inset:0;z-index:999;background:#1E293B;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;transition:opacity .3s var(--e),transform .3s var(--e)}
+#splash .spc{position:absolute;width:min(105vw,460px);aspect-ratio:1;opacity:0;animation:spcorner .4s ease-out forwards}
+#splash .spc.a{top:max(-14vw,-70px);right:max(-36vw,-170px)}
+#splash .spc.b{bottom:max(-14vw,-70px);left:max(-36vw,-170px)}
+#splash .spe{position:relative;width:min(46vw,210px);aspect-ratio:1}
+#splash .spe::before{content:"";position:absolute;inset:-18%;border-radius:50%;background:radial-gradient(circle,rgba(197,155,39,.28) 0,rgba(197,155,39,.08) 45%,rgba(197,155,39,0) 70%);opacity:0;animation:spfade .9s .3s var(--e) forwards}
+#splash .spe img{position:absolute;inset:0;width:100%;height:100%}
+#splash .spr{opacity:0;transform:scale(.94);animation:spring .9s .3s var(--e) forwards}
+#splash .spq{opacity:0;transform:scale(.96);animation:spquran .75s .45s var(--e) forwards}
+#splash .spw{margin-top:28px;font:650 clamp(44px,13vw,60px)/1 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:.03em;color:#F8FAFC;opacity:0;transform:translateY(8px);animation:spword .8s 1s var(--e) forwards}
+#splash .spw .wi{position:relative;display:inline-block}
+#splash .spw .wi i{position:absolute;left:50%;top:-.02em;width:.2em;height:.2em;margin-left:-.1em;border-radius:50%;background:#C59B27;box-shadow:0 0 0 0 rgba(197,155,39,.25);animation:spland .32s 1.48s var(--e),spbreath 1.2s 1.8s ease-in-out infinite}
+#splash.out{opacity:0;transform:scale(1.02);pointer-events:none}
+#splash.out .spw .wi i{animation:none;transform:scale(1);transition:transform .15s}
+@keyframes spcorner{to{opacity:.12}}
+@keyframes spfade{to{opacity:1}}
+@keyframes spring{to{opacity:1;transform:scale(1)}}
+@keyframes spquran{to{opacity:1;transform:scale(1)}}
+@keyframes spword{to{opacity:1;transform:translateY(0)}}
+@keyframes spland{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+@keyframes spbreath{0%,100%{transform:scale(1);box-shadow:0 0 6px 1px rgba(197,155,39,.25)}50%{transform:scale(1.22);box-shadow:0 0 14px 4px rgba(197,155,39,.65)}}
+/* kurangi gerakan: semua langsung tampil, keluar dengan pudar singkat saja */
+@media (prefers-reduced-motion:reduce){
+  #splash *,#splash .spe::before{animation:none!important;transform:none!important;opacity:1}
+  #splash .spc{opacity:.12!important}
+  #splash{transition:opacity .15s linear}
+  #splash.out{transform:none}
+}
+</style>
+</head>
+<body>
+<div id="splash" role="status" aria-label="Memuat Tartily">
+  <img class="spc a" src="img/emblem-ring.webp" alt="" width="460" height="460">
+  <img class="spc b" src="img/emblem-ring.webp" alt="" width="460" height="460">
+  <div class="spe"><img class="spr" src="img/emblem-ring.webp" alt="" width="210" height="210" fetchpriority="high"><img class="spq" src="img/emblem-quran.webp" alt="" width="210" height="210" fetchpriority="high"></div>
+  <div class="spw" aria-hidden="true">Tart<span class="wi">ı<i></i></span>ly</div>
+</div>
+<div class="app" id="app"></div>
+<audio id="audio" preload="none"></audio>
+<script src="js/theme.js"></script>
+<script src="js/match.js"></script>
+<script src="js/speech.js"></script>
+<script src="js/sholat.js"></script>
+<script src="js/tajwid.js"></script>
+<script src="js/kepala3d.js"></script>
+<script src="js/belajar.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "Tartily",
+  "short_name": "Tartily",
+  "description": "Setor hafalan Al-Qur'an dengan suara, dicek kata demi kata.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1E293B",
+  "theme_color": "#1E293B",
+  "lang": "id",
+  "icons": [
+    {"src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
