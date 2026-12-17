@@ -14,7 +14,7 @@ Cek suara memakai pengenal suara Google, jadi butuh internet dan aplikasi Google
 ## Isi aplikasi
 
 - **Beranda**: jadwal sholat dengan hitung mundur, arah kiblat, adzan otomatis, zikir pagi dan petang, misi hafalan harian, ayat hari ini
-- **Hafalan**: setor dengan suara (kata muncul setelah dibaca, dicek per kata dengan pembagian lahn jali dan lahn khafi), Mushaf Madinah 604 halaman, murottal, murojaah terjadwal, riwayat setoran
+- **Hafalan**: setor dengan suara (ayat tampil penuh, kata berubah hijau setelah terbaca, dicek per kata dengan pembagian lahn jali dan lahn khafi), Mushaf Madinah 604 halaman, murottal, murojaah terjadwal, riwayat setoran
 - **Games & Kuis**: tantangan harian, Lengkapi Ayat, Sambung Ayat, Tebak Surah, Pilih Kata, Rangkai Surah, Kelas Tajwid, Tuhfatul Athfal, kosa kata Al-Qur'an, Petualangan Akhlak, dan Tantangan Suara (terbuka setelah 200 bintang)
 - **Progres**: ringkasan hafalan dan target Juz 30, level, lencana pencapaian, aktivitas mingguan, koleksi hafalan
 
@@ -36,6 +36,6 @@ Setiap ada perubahan di repositori ini, GitHub otomatis merakit APK baru (tab **
 - Rekaman adzan: milik FaMa Universe
 - Huruf mushaf Madinah cetakan 1405 H (font per halaman KFGQPC, diunduh saat dibuka) dan tata letak 15 baris: [zonetecde/mushaf-layout](https://github.com/zonetecde/mushaf-layout) (data quran.com)
 - Tafsir Ibnu Katsir: dibuka langsung dari [daaralatsarindonesia.com](https://daaralatsarindonesia.com)
-- Huruf Latin: Plus Jakarta Sans (SIL Open Font License)
+- Huruf Latin: Montserrat (SIL Open Font License)
 
 Created by FaMa Universe.
